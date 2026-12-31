@@ -9,6 +9,7 @@
 //! - `aerva search "<query>"` — concurrent web research with source citations
 
 mod agent;
+mod avatar;
 mod config;
 mod error;
 mod llm;
@@ -78,6 +79,18 @@ enum Commands {
         /// Search query to research.
         query: String,
     },
+    /// Launch the 3D Avatar popup & web dashboard server (works on Mac & phone).
+    Serve {
+        /// Address and port to bind (use `0.0.0.0:7878` to access from your phone on Wi-Fi).
+        #[arg(long, default_value = "127.0.0.1:7878")]
+        bind: String,
+        /// Speak replies aloud using macOS `say`.
+        #[arg(long)]
+        speak: bool,
+        /// Automatically open the avatar window in the default browser on macOS.
+        #[arg(long)]
+        open: bool,
+    },
 }
 
 #[tokio::main]
@@ -115,6 +128,9 @@ async fn main() -> Result<()> {
             )
             .await?;
             println!("{answer}");
+        }
+        Commands::Serve { bind, speak, open } => {
+            avatar::run_avatar_server(agent, &bind, speak, open).await?;
         }
     }
 

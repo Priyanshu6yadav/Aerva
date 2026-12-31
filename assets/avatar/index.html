@@ -1,0 +1,835 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Aerva 3D Avatar</title>
+  <style>
+    :root {
+      --bg-studio: radial-gradient(ellipse at 50% 35%, #232a45 0%, #101322 55%, #07080f 100%);
+      --accent: #38bdf8;
+      --accent-glow: rgba(56, 189, 248, 0.35);
+      --glass: rgba(14, 18, 34, 0.68);
+      --border: rgba(255, 255, 255, 0.14);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+      color: var(--text);
+      background: var(--bg-studio);
+    }
+
+    /* Transparent overlay mode for floating directly on macOS desktop */
+    body.transparent {
+      background: transparent !important;
+    }
+
+    #canvas-wrap {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.45s ease;
+    }
+
+    #canvas-wrap.is-hidden {
+      transform: translateY(18%) scale(0.86);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    #status-pill {
+      position: fixed;
+      top: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: var(--glass);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      font-size: 13px;
+      font-weight: 500;
+      letter-spacing: 0.02em;
+      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.32);
+      z-index: 10;
+    }
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 12px var(--accent);
+      animation: pulse 2s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); opacity: 0.9; }
+      50% { transform: scale(1.25); opacity: 1; }
+    }
+
+    #subtitle {
+      position: fixed;
+      left: 50%;
+      bottom: 84px;
+      transform: translateX(-50%);
+      max-width: min(680px, 90vw);
+      padding: 10px 18px;
+      border-radius: 16px;
+      background: var(--glass);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      font-size: 14px;
+      line-height: 1.45;
+      text-align: center;
+      box-shadow: 0 10px 32px rgba(0, 0, 0, 0.35);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+      z-index: 10;
+    }
+
+    #subtitle.visible { opacity: 1; }
+
+    #hud-bottom {
+      position: fixed;
+      left: 50%;
+      bottom: 18px;
+      transform: translateX(-50%);
+      width: min(740px, 94vw);
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      padding: 8px;
+      border-radius: 18px;
+      background: var(--glass);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--border);
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.4);
+      z-index: 10;
+    }
+
+    #chat-input {
+      flex: 1;
+      border: none;
+      outline: none;
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text);
+      padding: 11px 14px;
+      border-radius: 12px;
+      font-size: 14px;
+    }
+
+    #chat-input::placeholder { color: var(--muted); }
+
+    button {
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text);
+      padding: 9px 13px;
+      border-radius: 12px;
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.2s, transform 0.1s;
+    }
+
+    button:hover { background: rgba(255, 255, 255, 0.16); }
+    button:active { transform: scale(0.97); }
+    button.primary {
+      background: linear-gradient(135deg, #0ea5e9, #6366f1);
+      border-color: transparent;
+    }
+
+    #controls-side {
+      position: fixed;
+      top: 18px;
+      right: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      z-index: 10;
+    }
+
+    .chip-row {
+      display: flex;
+      gap: 5px;
+      justify-content: flex-end;
+    }
+
+    #loading {
+      position: fixed;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      background: rgba(7, 8, 15, 0.72);
+      z-index: 20;
+      font-size: 15px;
+      letter-spacing: 0.03em;
+      transition: opacity 0.35s ease;
+    }
+
+    #loading.done { opacity: 0; pointer-events: none; }
+
+    body.clean #status-pill,
+    body.clean #hud-bottom,
+    body.clean #controls-side,
+    body.clean #subtitle {
+      display: none !important;
+    }
+  </style>
+
+  <!-- ES Module import map for Three.js + GLTFLoader + OrbitControls -->
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="loading">Loading Aerva 3D Avatar…</div>
+  <div id="canvas-wrap"></div>
+
+  <div id="status-pill">
+    <span class="dot" id="state-dot"></span>
+    <span id="state-label">Aerva • Ready</span>
+  </div>
+
+  <div id="controls-side">
+    <div class="chip-row">
+      <button data-outfit="vibrant">Pop</button>
+      <button data-outfit="sunset">Sunset</button>
+      <button data-outfit="cyber">Cyber</button>
+      <button data-outfit="emerald">Emerald</button>
+    </div>
+    <div class="chip-row">
+      <button data-state="listening">Listen</button>
+      <button data-state="thinking">Think</button>
+      <button data-state="speaking">Speak</button>
+      <button id="toggle-bg">Glass</button>
+    </div>
+  </div>
+
+  <div id="subtitle"></div>
+
+  <form id="hud-bottom">
+    <input id="chat-input" type="text" placeholder="Say something to Aerva…" autocomplete="off" />
+    <button class="primary" type="submit">Send</button>
+  </form>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('clean') === '1') document.body.classList.add('clean');
+    if (params.get('transparent') === '1') document.body.classList.add('transparent');
+
+    // Curated colorful, realistic PBR outfit palettes tailored to Tasha 5.2's mesh parts:
+    //   body      -> natural warm skin
+    //   hair      -> rich glossy hair
+    //   eyes      -> crisp glossy iris/cornea
+    //   eyelashes -> dark natural lashes
+    //   bra       -> vibrant top
+    //   jean      -> denim shorts/jeans
+    //   sock      -> stylish colorful athletic legwear
+    const OUTFITS = {
+      vibrant: {
+        name: 'Vibrant Pop',
+        skin: '#e0a988',
+        hair: '#2a1811',
+        eyes: '#4a2e1d',
+        lashes: '#110f14',
+        top: '#ec3f74',       // bright coral-magenta top
+        topAccent: '#ffd166', // warm gold weave highlight
+        jean: '#2563eb',      // vivid royal indigo denim
+        jeanAccent: '#60a5fa',
+        sock: '#0fb5a9',      // crisp turquoise-teal legwear
+        sockAccent: '#5eead4',
+      },
+      sunset: {
+        name: 'Royal Sunset',
+        skin: '#e0a988',
+        hair: '#351b11',
+        eyes: '#47301e',
+        lashes: '#110f14',
+        top: '#f59e0b',
+        topAccent: '#fde68a',
+        jean: '#7c3aed',
+        jeanAccent: '#c4b5fd',
+        sock: '#e11d48',
+        sockAccent: '#fda4af',
+      },
+      cyber: {
+        name: 'Cyber Neon',
+        skin: '#dfa887',
+        hair: '#1e1b2e',
+        eyes: '#2b5876',
+        lashes: '#0d0d12',
+        top: '#06b6d4',
+        topAccent: '#a5f3fc',
+        jean: '#1e3a8a',
+        jeanAccent: '#38bdf8',
+        sock: '#db2777',
+        sockAccent: '#f9a8d4',
+      },
+      emerald: {
+        name: 'Emerald Fresh',
+        skin: '#e1ab8a',
+        hair: '#2c1912',
+        eyes: '#3f4f2b',
+        lashes: '#110f14',
+        top: '#10b981',
+        topAccent: '#a7f3d0',
+        jean: '#3b82f6',
+        jeanAccent: '#93c5fd',
+        sock: '#f97316',
+        sockAccent: '#fdba74',
+      },
+    };
+
+    const STATE_STYLES = {
+      idle:      { label: 'Aerva • Ready',     color: '#38bdf8', ring: 0x38bdf8, hidden: false },
+      listening: { label: 'Aerva • Listening', color: '#22d3ee', ring: 0x22d3ee, hidden: false },
+      thinking:  { label: 'Aerva • Thinking',  color: '#a78bfa', ring: 0xa78bfa, hidden: false },
+      speaking:  { label: 'Aerva • Speaking',  color: '#34d399', ring: 0x34d399, hidden: false },
+      hidden:    { label: 'Aerva • Standby',   color: '#64748b', ring: 0x64748b, hidden: true  },
+    };
+
+    let currentState = params.get('state') || 'idle';
+    let currentOutfitKey = params.get('outfit') || 'vibrant';
+    const partMaterials = { top: null, jean: null, sock: null, skin: null, hair: null, eyes: null, lashes: null };
+
+    // ---------------------------------------------------------
+    // Procedural Canvas Textures (adds crisp woven fabric & realism)
+    // ---------------------------------------------------------
+    function makeFabricTexture(baseHex, accentHex, density = 16, stripes = false) {
+      const size = 512;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = baseHex;
+      ctx.fillRect(0, 0, size, size);
+
+      // Subtle diagonal weave lines for realistic cloth micro-detail
+      ctx.strokeStyle = accentHex;
+      ctx.globalAlpha = stripes ? 0.28 : 0.14;
+      ctx.lineWidth = stripes ? 6 : 2;
+      for (let i = -size; i < size * 2; i += density) {
+        ctx.beginPath();
+        ctx.moveTo(i, 0);
+        ctx.lineTo(i + (stripes ? 0 : size * 0.5), size);
+        ctx.stroke();
+      }
+      if (!stripes) {
+        ctx.globalAlpha = 0.08;
+        for (let y = 0; y < size; y += density) {
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(size, y);
+          ctx.stroke();
+        }
+      }
+
+      // Soft vertical gradient gives depth under studio lighting
+      ctx.globalAlpha = 1;
+      const grad = ctx.createLinearGradient(0, 0, 0, size);
+      grad.addColorStop(0, 'rgba(255,255,255,0.10)');
+      grad.addColorStop(0.5, 'rgba(255,255,255,0.00)');
+      grad.addColorStop(1, 'rgba(0,0,0,0.14)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, size, size);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(3, 3);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function makeSkinBumpTexture() {
+      const size = 256;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#808080';
+      ctx.fillRect(0, 0, size, size);
+      for (let i = 0; i < 6500; i++) {
+        const v = 118 + Math.floor(Math.random() * 20);
+        ctx.fillStyle = `rgb(${v},${v},${v})`;
+        ctx.fillRect(Math.random() * size, Math.random() * size, 1.5, 1.5);
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(6, 6);
+      return tex;
+    }
+
+    // ---------------------------------------------------------
+    // Renderer, Scene, Camera & Studio IBL Environment
+    // ---------------------------------------------------------
+    const wrap = document.getElementById('canvas-wrap');
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 0.88;
+    wrap.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+
+    // Soft image-based lighting gives lifelike reflections on eyes, hair & skin
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environmentIntensity = 0.24;
+
+    const camera = new THREE.PerspectiveCamera(34, window.innerWidth / window.innerHeight, 0.05, 50);
+    camera.position.set(0.32, 1.25, 3.25);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.target.set(0, 0.92, 0);
+    controls.minDistance = 0.9;
+    controls.maxDistance = 6.5;
+    controls.maxPolarAngle = Math.PI * 0.53;
+    controls.update();
+
+    // Balanced three-point studio light rig for natural portrait depth & zero glare
+    const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 0.35);
+    scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight(0xffe8d2, 1.15);
+    keyLight.position.set(2.2, 3.4, 2.8);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.bias = -0.0005;
+    keyLight.shadow.normalBias = 0.02;
+    scene.add(keyLight);
+
+    const fillLight = new THREE.DirectionalLight(0x93c5fd, 0.42);
+    fillLight.position.set(-2.5, 1.8, 2.0);
+    scene.add(fillLight);
+
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.65);
+    rimLight.position.set(-1.0, 2.6, -2.5);
+    scene.add(rimLight);
+
+    // Subtle studio floor shadow receiver + glowing voice ring under feet
+    const floor = new THREE.Mesh(
+      new THREE.CircleGeometry(2.6, 64),
+      new THREE.ShadowMaterial({ opacity: 0.34 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    const auraRingMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.65,
+      side: THREE.DoubleSide,
+    });
+    const auraRing = new THREE.Mesh(new THREE.RingGeometry(0.46, 0.50, 96), auraRingMat);
+    auraRing.rotation.x = -Math.PI / 2;
+    auraRing.position.y = 0.004;
+    scene.add(auraRing);
+
+    const outerGlowRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.54, 0.62, 96),
+      new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.16,
+        side: THREE.DoubleSide,
+      })
+    );
+    outerGlowRing.rotation.x = -Math.PI / 2;
+    outerGlowRing.position.y = 0.002;
+    scene.add(outerGlowRing);
+
+    // Subtle floating studio platform disk (hidden in transparent desktop mode)
+    const pedestal = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.72, 0.80, 0.04, 64),
+      new THREE.MeshStandardMaterial({
+        color: 0x151a2e,
+        roughness: 0.35,
+        metalness: 0.6,
+        transparent: true,
+        opacity: 0.72,
+      })
+    );
+    pedestal.position.y = -0.022;
+    pedestal.receiveShadow = true;
+    scene.add(pedestal);
+
+    function syncBackdropVisibility() {
+      pedestal.visible = !document.body.classList.contains('transparent');
+    }
+    syncBackdropVisibility();
+
+    // ---------------------------------------------------------
+    // Load & Upgrade ImageToStl.com_Tasha 5.2.glb
+    // ---------------------------------------------------------
+    const avatarGroup = new THREE.Group();
+    scene.add(avatarGroup);
+    const modelPivot = new THREE.Group();
+    avatarGroup.add(modelPivot);
+
+    function applyOutfit(key) {
+      const palette = OUTFITS[key] || OUTFITS.vibrant;
+      currentOutfitKey = key;
+
+      if (partMaterials.skin) {
+        partMaterials.skin.color.set(palette.skin);
+      }
+      if (partMaterials.hair) {
+        partMaterials.hair.color.set(palette.hair);
+      }
+      if (partMaterials.eyes) {
+        partMaterials.eyes.color.set(palette.eyes);
+      }
+      if (partMaterials.lashes) {
+        partMaterials.lashes.color.set(palette.lashes);
+      }
+      if (partMaterials.top) {
+        const tex = makeFabricTexture(palette.top, palette.topAccent, 18, false);
+        partMaterials.top.map = tex;
+        partMaterials.top.bumpMap = tex;
+        partMaterials.top.color.set('#ffffff');
+        partMaterials.top.sheenColor.set(palette.topAccent);
+        partMaterials.top.needsUpdate = true;
+      }
+      if (partMaterials.jean) {
+        const tex = makeFabricTexture(palette.jean, palette.jeanAccent, 12, false);
+        partMaterials.jean.map = tex;
+        partMaterials.jean.bumpMap = tex;
+        partMaterials.jean.color.set('#ffffff');
+        partMaterials.jean.sheenColor.set(palette.jeanAccent);
+        partMaterials.jean.needsUpdate = true;
+      }
+      if (partMaterials.sock) {
+        const tex = makeFabricTexture(palette.sock, palette.sockAccent, 24, true);
+        partMaterials.sock.map = tex;
+        partMaterials.sock.bumpMap = tex;
+        partMaterials.sock.color.set('#ffffff');
+        partMaterials.sock.sheenColor.set(palette.sockAccent);
+        partMaterials.sock.needsUpdate = true;
+      }
+    }
+
+    const skinBump = makeSkinBumpTexture();
+    const loader = new GLTFLoader();
+    const modelUrl = params.get('model') || './model.glb';
+
+    loader.load(
+      modelUrl,
+      (gltf) => {
+        const root = gltf.scene;
+        // ImageToStl.com exports this GLB already oriented upright (+Y up, +Z forward)
+        root.rotation.set(0, 0, 0);
+
+        // Remove any overly bright embedded Blender lights from the GLB so our
+        // balanced three-point studio rig lights the character cleanly.
+        const lightsToRemove = [];
+        root.traverse((obj) => {
+          if (obj.isLight) {
+            obj.intensity = 0;
+            lightsToRemove.push(obj);
+          }
+        });
+        lightsToRemove.forEach((l) => l.parent?.remove(l));
+
+        // Inspect each node/parent/material name (trimming spaces like " bra") and assign
+        // distinct realistic PBR materials so shared GLB materials (jean + sock) look distinct.
+        root.traverse((obj) => {
+          if (!obj.isMesh) return;
+          obj.castShadow = true;
+          obj.receiveShadow = true;
+
+          const name = [
+            obj.name || '',
+            obj.parent?.name || '',
+            obj.material?.name || '',
+          ]
+            .join(' ')
+            .trim()
+            .toLowerCase();
+
+          if (name.includes('hair')) {
+            const mat = new THREE.MeshPhysicalMaterial({
+              color: 0x24130c,
+              roughness: 0.42,
+              metalness: 0.03,
+              sheen: 0.25,
+              sheenRoughness: 0.55,
+              sheenColor: new THREE.Color('#5a3222'),
+              side: THREE.DoubleSide,
+            });
+            obj.material = mat;
+            partMaterials.hair = mat;
+          } else if (name.includes('eyelash')) {
+            const mat = new THREE.MeshStandardMaterial({
+              color: 0x100e13,
+              roughness: 0.65,
+              metalness: 0.0,
+              side: THREE.DoubleSide,
+            });
+            obj.material = mat;
+            partMaterials.lashes = mat;
+          } else if (name.includes('eye')) {
+            const mat = new THREE.MeshPhysicalMaterial({
+              color: 0x3b2214,
+              roughness: 0.08,
+              metalness: 0.0,
+              clearcoat: 0.85,
+              clearcoatRoughness: 0.04,
+            });
+            obj.material = mat;
+            partMaterials.eyes = mat;
+          } else if (name.includes('bra') || name.includes('top')) {
+            const mat = new THREE.MeshPhysicalMaterial({
+              color: 0xffffff,
+              roughness: 0.78,
+              metalness: 0.0,
+              bumpScale: 0.004,
+              sheen: 0.22,
+              sheenRoughness: 0.7,
+              side: THREE.DoubleSide,
+            });
+            obj.material = mat;
+            partMaterials.top = mat;
+          } else if (name.includes('jean') || name.includes('short') || name.includes('pant')) {
+            const mat = new THREE.MeshPhysicalMaterial({
+              color: 0xffffff,
+              roughness: 0.88,
+              metalness: 0.0,
+              bumpScale: 0.006,
+              sheen: 0.18,
+              sheenRoughness: 0.8,
+              side: THREE.DoubleSide,
+            });
+            obj.material = mat;
+            partMaterials.jean = mat;
+          } else if (name.includes('sock') || name.includes('leg')) {
+            const mat = new THREE.MeshPhysicalMaterial({
+              color: 0xffffff,
+              roughness: 0.80,
+              metalness: 0.0,
+              bumpScale: 0.005,
+              sheen: 0.20,
+              sheenRoughness: 0.75,
+              side: THREE.DoubleSide,
+            });
+            obj.material = mat;
+            partMaterials.sock = mat;
+          } else if (name.includes('body') || name.includes('skin')) {
+            const mat = new THREE.MeshPhysicalMaterial({
+              color: 0xd99b78,
+              roughness: 0.58,
+              metalness: 0.0,
+              bumpMap: skinBump,
+              bumpScale: 0.001,
+              sheen: 0.10,
+              sheenRoughness: 0.85,
+              sheenColor: new THREE.Color('#e8b292'),
+            });
+            obj.material = mat;
+            partMaterials.skin = mat;
+          }
+        });
+
+        applyOutfit(currentOutfitKey);
+
+        // Normalize model height to ~1.72 m and seat feet cleanly on y = 0
+        modelPivot.add(root);
+        root.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(root);
+        const size = box.getSize(new THREE.Vector3());
+        const center = box.getCenter(new THREE.Vector3());
+        const targetHeight = 1.72;
+        const scale = targetHeight / (size.y || 1);
+
+        root.scale.setScalar(scale);
+        root.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
+
+        // Frame full character nicely (or close-up portrait when ?view=portrait)
+        if (params.get('view') === 'portrait') {
+          camera.position.set(0.16, 1.48, 1.15);
+          controls.target.set(0, 1.38, 0);
+        } else {
+          camera.position.set(0.32, 1.18, 3.25);
+          controls.target.set(0, 0.88, 0);
+        }
+        controls.update();
+
+        window.__AERVA_READY__ = true;
+        document.getElementById('loading').classList.add('done');
+        setAvatarState(currentState);
+      },
+      undefined,
+      (err) => {
+        console.error('Failed to load GLB model:', err);
+        document.getElementById('loading').textContent = 'Could not load 3D model (check ./model.glb)';
+      }
+    );
+
+    // ---------------------------------------------------------
+    // State Management + Live SSE Connection to Rust Backend
+    // ---------------------------------------------------------
+    const stateLabel = document.getElementById('state-label');
+    const stateDot = document.getElementById('state-dot');
+    const subtitle = document.getElementById('subtitle');
+
+    function setAvatarState(state, message = '') {
+      const style = STATE_STYLES[state] || STATE_STYLES.idle;
+      currentState = state in STATE_STYLES ? state : 'idle';
+      stateLabel.textContent = style.label;
+      stateDot.style.background = style.color;
+      stateDot.style.boxShadow = `0 0 12px ${style.color}`;
+      auraRingMat.color.setHex(style.ring);
+      outerGlowRing.material.color.setHex(style.ring);
+      rimLight.color.setHex(style.ring);
+
+      wrap.classList.toggle('is-hidden', style.hidden);
+
+      if (message) {
+        subtitle.textContent = message;
+        subtitle.classList.add('visible');
+      } else if (state === 'idle' || state === 'hidden') {
+        subtitle.classList.remove('visible');
+      }
+    }
+
+    // Wire up interactive buttons
+    document.querySelectorAll('button[data-outfit]').forEach((btn) => {
+      btn.addEventListener('click', () => applyOutfit(btn.dataset.outfit));
+    });
+    document.querySelectorAll('button[data-state]').forEach((btn) => {
+      btn.addEventListener('click', () => setAvatarState(btn.dataset.state, `State: ${btn.dataset.state}`));
+    });
+    document.getElementById('toggle-bg').addEventListener('click', () => {
+      document.body.classList.toggle('transparent');
+      syncBackdropVisibility();
+    });
+
+    // Chat form talks to Rust backend (/api/chat)
+    document.getElementById('hud-bottom').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const input = document.getElementById('chat-input');
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = '';
+      setAvatarState('thinking', 'Thinking…');
+
+      try {
+        const resp = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message: text }),
+        });
+        const data = await resp.json();
+        setAvatarState('speaking', data.reply || 'Done.');
+        setTimeout(() => setAvatarState('idle'), Math.min(8000, Math.max(2200, (data.reply || '').length * 45)));
+      } catch {
+        setAvatarState('idle', 'Could not reach Aerva server.');
+      }
+    });
+
+    // Listen to live wake-word / voice state updates pushed from Rust via SSE
+    try {
+      let skippedInitial = false;
+      const es = new EventSource('/api/events');
+      es.onmessage = (evt) => {
+        try {
+          if (!skippedInitial && params.get('state')) {
+            skippedInitial = true;
+            return;
+          }
+          skippedInitial = true;
+          const payload = JSON.parse(evt.data);
+          setAvatarState(payload.state, payload.message || '');
+        } catch {}
+      };
+    } catch {}
+
+    // ---------------------------------------------------------
+    // Real-time Animation Loop (breathing, listening, talking)
+    // ---------------------------------------------------------
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const t = clock.getElapsedTime();
+
+      if (currentState === 'speaking') {
+        const bounce = Math.abs(Math.sin(t * 7.5)) * 0.018;
+        const talkScale = 1 + Math.sin(t * 9.0) * 0.008;
+        avatarGroup.position.y = bounce;
+        avatarGroup.rotation.y = Math.sin(t * 2.1) * 0.08;
+        avatarGroup.rotation.z = Math.sin(t * 3.4) * 0.014;
+        modelPivot.scale.set(1, talkScale, 1);
+        auraRing.scale.setScalar(1.0 + Math.abs(Math.sin(t * 8.0)) * 0.14);
+        auraRingMat.opacity = 0.55 + Math.abs(Math.sin(t * 8.0)) * 0.35;
+      } else if (currentState === 'listening') {
+        avatarGroup.position.y = Math.sin(t * 2.4) * 0.01;
+        avatarGroup.rotation.y = Math.sin(t * 1.1) * 0.05;
+        avatarGroup.rotation.x = 0.025;
+        modelPivot.scale.set(1, 1 + Math.sin(t * 2.8) * 0.006, 1);
+        auraRing.scale.setScalar(1.02 + Math.sin(t * 4.5) * 0.06);
+        auraRingMat.opacity = 0.72;
+      } else if (currentState === 'thinking') {
+        avatarGroup.position.y = 0.025 + Math.sin(t * 3.0) * 0.018;
+        avatarGroup.rotation.y = Math.sin(t * 1.6) * 0.14;
+        avatarGroup.rotation.x = -0.02;
+        modelPivot.scale.set(1, 1, 1);
+        auraRing.scale.setScalar(1.05 + Math.sin(t * 6.0) * 0.08);
+        auraRingMat.opacity = 0.65;
+      } else {
+        // Gentle idle breathing
+        avatarGroup.position.y = Math.sin(t * 1.4) * 0.005;
+        avatarGroup.rotation.y = Math.sin(t * 0.55) * 0.04;
+        avatarGroup.rotation.x = 0;
+        avatarGroup.rotation.z = 0;
+        modelPivot.scale.set(1, 1 + Math.sin(t * 1.8) * 0.005, 1);
+        auraRing.scale.setScalar(1.0 + Math.sin(t * 1.6) * 0.03);
+        auraRingMat.opacity = 0.42;
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
