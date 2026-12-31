@@ -1,9 +1,22 @@
+# Rust build artifacts
+/target/
 
-# Python virtual environments
-.venv/
-venv/
-__pycache__/
-*.py[cod]
+# Aerva runtime state & temporary audio captures
+input.wav
+memory.json
+.aerva/
 
-__pycache__/
-*.py[cod]
+# macOS metadata
+.DS_Store
+
+# IDE & editor files
+.vscode/settings.json
+*.swp
+*.swo
+
+# Local screenshots generated at runtime (keep directory via .gitkeep if desired)
+screenshots/*.png
+
+# Environment files & secrets
+.env
+.env.*

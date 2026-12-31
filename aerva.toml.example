@@ -1,0 +1,43 @@
+# Example Aerva configuration (copy to `aerva.toml` or `~/.aerva/aerva.toml`)
+
+[llm]
+ollama_host = "http://127.0.0.1:11434"
+model = "qwen3:1.7b"
+think = false
+temperature = 0.2
+timeout_secs = 90
+
+[agent]
+max_steps = 5
+max_history_turns = 12
+tool_timeout_secs = 45
+
+[voice]
+wake_word_label = "Hey Aerva"
+wake_word_key = "aerva"
+sample_rate = 16000
+wake_chunk_size = 1280
+wake_threshold = 0.75
+wake_patience = 2
+wake_debounce_ms = 1500
+vad_chunk_size = 512
+vad_threshold = 0.015
+silence_duration_secs = 0.8
+max_recording_secs = 10.0
+whisper_cmd = "whisper-cli"
+whisper_model = "base.en"
+# Optional macOS `say` customization:
+# tts_voice = "Samantha"
+# tts_rate = 185
+
+[web]
+max_search_results = 5
+max_pages_to_read = 3
+max_chars_per_page = 8000
+request_timeout_secs = 10
+
+[safety]
+# Set to true only if you explicitly want Aerva to execute shell commands autonomously.
+allow_shell_tool = false
+restrict_files_to_workspace = true
+allowed_url_schemes = ["http", "https"]

@@ -1,0 +1,59 @@
+[package]
+name = "aerva"
+version = "1.0.0"
+edition = "2021"
+authors = ["Priyanshu Yadav"]
+description = "Autonomous local-first AI agent in Rust, engineered for low latency and minimal memory footprint on Apple Silicon (Mac mini M4)."
+license = "MIT"
+
+# Optimization profile tailored for Mac mini M4:
+# - High throughput and tiny binary size for always-on background operation
+# - Full LTO + single codegen unit eliminates cross-crate overhead
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+panic = "abort"
+
+[dependencies]
+# Async runtime for non-blocking I/O, concurrent web research, and process orchestration
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-util", "io-std", "process", "time", "fs", "signal", "sync"] }
+
+# Pure-Rust HTTP client (rustls avoids OpenSSL system dependencies on both macOS & Linux)
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+
+# Zero-cost serialization/deserialization for Ollama API, tool schemas, config, and memory
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+
+# Clean error handling: typed library errors (thiserror) + rich CLI context (anyhow)
+thiserror = "2"
+anyhow = "1"
+
+# Async trait support for modular, pluggable Tool implementations
+async-trait = "0.1"
+
+# Command-line interface parser (chat, ask, voice, status, ocr, search subcommands)
+clap = { version = "4", features = ["derive"] }
+
+# Local date/time formatting with zero garbage collection overhead
+chrono = { version = "0.4", features = ["serde"] }
+
+# Fast, spec-compliant HTML parser (Rust replacement for BeautifulSoup)
+scraper = "0.22"
+
+# Strict URL parsing & scheme validation (prevents command/scheme injection)
+url = "2"
+
+# Cross-platform home/config directory resolution (~/.aerva)
+dirs = "6"
+
+# Structured, low-overhead logging/diagnostics (RUST_LOG=info|debug)
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[dev-dependencies]
+# Temporary directories for isolated unit tests of memory & filesystem tools
+tempfile = "3"
